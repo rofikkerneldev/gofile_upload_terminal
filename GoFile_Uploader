@@ -1,0 +1,86 @@
+#!/bin/bash
+
+set -e
+
+API_KEY="ISI_API_KEY_here"
+
+show_help() {
+    echo "Usage:"
+    echo "  gofile-upload <file> [custom_name]"
+    echo ""
+    echo "Example:"
+    echo "  gofile-upload rom.zip"
+    echo "  gofile-upload rom.zip AlphaDroid-v4.4.zip"
+}
+
+# Dependency check
+for cmd in curl jq; do
+    if ! command -v "$cmd" &>/dev/null; then
+        echo "ERROR: '$cmd' not installed!"
+        exit 1
+    fi
+done
+
+# API key needed
+if [[ -z "$API_KEY" || "$API_KEY" == "api key here" ]]; then
+    echo "ERROR: API key not eneterd in script!"
+    exit 1
+fi
+
+# Minimal argument
+if [[ $# -lt 1 ]]; then
+    show_help
+    exit 1
+fi
+
+FILE="$1"
+CUSTOM_NAME="$2"
+
+# Check file
+if [[ ! -f "$FILE" ]]; then
+    echo "ERROR: File not found:"
+    echo "$FILE"
+    exit 1
+fi
+
+echo "Uploading to GoFile..."
+echo ""
+
+TMP_RESPONSE=$(mktemp)
+
+# Upload
+if [[ -n "$CUSTOM_NAME" ]]; then
+    curl -# \
+        -H "Authorization: Bearer $API_KEY" \
+        -F "file=@$FILE;filename=$CUSTOM_NAME" \
+        "https://upload.gofile.io/uploadfile" \
+        -o "$TMP_RESPONSE"
+else
+    curl -# \
+        -H "Authorization: Bearer $API_KEY" \
+        -F "file=@$FILE" \
+        "https://upload.gofile.io/uploadfile" \
+        -o "$TMP_RESPONSE"
+fi
+
+echo ""
+
+RESPONSE=$(cat "$TMP_RESPONSE")
+rm -f "$TMP_RESPONSE"
+
+STATUS=$(echo "$RESPONSE" | jq -r '.status')
+
+if [[ "$STATUS" != "ok" ]]; then
+    echo "ERROR: Upload failed!"
+    echo "$RESPONSE" | jq
+    exit 1
+fi
+
+LINK=$(echo "$RESPONSE" | jq -r '.data.downloadPage')
+
+echo ""
+echo "=============================="
+echo "Upload Success!"
+echo "=============================="
+echo "$LINK"
+echo "=============================="
